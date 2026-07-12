@@ -46,7 +46,13 @@ Caveats:
 - This is not equal-compute RL benchmarking.
 - This is not equal-model-access benchmarking and should not be described as a
   head-to-head algorithm ranking.
+- Algorithms occupy fixed fish indices in one competitive rollout. Food ties
+  are resolved toward the lowest fish index, so score also contains role,
+  interaction, and tie-priority effects. A fair comparison needs role rotation
+  or separate matched rollouts.
 - This is not a trained multi-agent PPO baseline.
 - The planner includes heuristic proposal structure; do not describe it as pure random search.
-- The result is best framed as robustness under perturbation: a fixed policy trained in calm water degrades under current/whirlpool perturbations, while decision-time search adapts.
+- At most, the historical table suggests that the planner's score was less
+  affected by those perturbations in this setup. The confounds above prevent
+  attributing that difference to decision-time adaptation.
 - The full run is expensive because the planner spends compute at every decision step. Use the smoke test for dependency checks; use the full command only when regenerating the reported table.

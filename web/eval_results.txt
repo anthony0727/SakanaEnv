@@ -3,7 +3,8 @@ SakanaEnv Historical Eval — PPO vs DQN vs AB-MCTS
 
 LEGACY / NON-COMPARATIVE: this run used global sensing, direct simulator/state
 access for the planner, unequal decision-time compute, and a shared competitive
-rollout. Keep for provenance only; do not interpret it as an algorithm ranking.
+rollout with fixed fish-index roles. Keep for provenance only; do not interpret
+it as an algorithm ranking.
 
 =======================================================
 NORMAL: 20 episodes × 10000 steps
