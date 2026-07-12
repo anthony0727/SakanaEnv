@@ -97,7 +97,7 @@ def train_ppo(
         state = reset(k_reset, cfg)
 
         # collect trajectory
-        obs_buf, act_buf, logp_buf, rew_buf, val_buf = [], [], [], [], []
+        obs_buf, act_buf, logp_buf, rew_buf, val_buf, done_buf = [], [], [], [], [], []
 
         for t in range(episode_len):
             all_obs = observe(state, cfg)
@@ -118,6 +118,9 @@ def train_ppo(
             logp_buf.append(logp)
             rew_buf.append(rewards[fish_idx])
             val_buf.append(value_i)
+            done_buf.append(done)
+            if bool(done):
+                break
 
         # convert to arrays
         obs_arr = jnp.stack(obs_buf)
@@ -125,14 +128,23 @@ def train_ppo(
         logp_arr = jnp.stack(logp_buf)
         rew_arr = jnp.stack(rew_buf)
         val_arr = jnp.stack(val_buf)
+        done_arr = jnp.stack(done_buf).astype(jnp.float32)
 
         # GAE
-        advantages = jnp.zeros(episode_len)
+        trajectory_len = len(obs_buf)
+        advantages = jnp.zeros(trajectory_len)
         gae = 0.0
-        for t in reversed(range(episode_len)):
-            next_val = val_arr[t + 1] if t + 1 < episode_len else 0.0
-            delta = rew_arr[t] + gamma * next_val - val_arr[t]
-            gae = delta + gamma * lam * gae
+        final_obs = observe(state, cfg)[fish_idx]
+        bootstrap_value = jnp.where(
+            done_arr[-1] > 0,
+            0.0,
+            _ppo_value(critic_params, final_obs),
+        )
+        for t in reversed(range(trajectory_len)):
+            next_val = val_arr[t + 1] if t + 1 < trajectory_len else bootstrap_value
+            nonterminal = 1.0 - done_arr[t]
+            delta = rew_arr[t] + gamma * next_val * nonterminal - val_arr[t]
+            gae = delta + gamma * lam * nonterminal * gae
             advantages = advantages.at[t].set(gae)
         returns = advantages + val_arr
 
@@ -205,6 +217,7 @@ def train_dqn(
     buf_rew = np.zeros(buffer_size, dtype=np.float32)
     buf_next = np.zeros((buffer_size, od), dtype=np.float32)
     buf_done = np.zeros(buffer_size, dtype=np.float32)
+    replay_rng = np.random.default_rng(seed)
     buf_ptr = 0
     buf_len = 0
 
@@ -245,27 +258,31 @@ def train_dqn(
             buf_act[idx] = act_idx
             buf_rew[idx] = r
             buf_next[idx] = np.array(next_obs_i)
-            buf_done[idx] = 0.0
+            buf_done[idx] = float(done)
             buf_ptr += 1
             buf_len = min(buf_len + 1, buffer_size)
 
             # train on mini-batch
             if buf_len >= batch_size:
-                idxs = np.random.choice(buf_len, batch_size, replace=False)
+                idxs = replay_rng.choice(buf_len, batch_size, replace=False)
                 b_obs = jnp.array(buf_obs[idxs])
                 b_act = jnp.array(buf_act[idxs])
                 b_rew = jnp.array(buf_rew[idxs])
                 b_next = jnp.array(buf_next[idxs])
+                b_done = jnp.array(buf_done[idxs])
 
                 def dqn_loss(params):
                     q = jax.vmap(forward_mlp, in_axes=(None, 0))(params, b_obs)
                     q_selected = q[jnp.arange(batch_size), b_act]
                     q_next = jax.vmap(forward_mlp, in_axes=(None, 0))(target_params, b_next)
-                    target = b_rew + gamma * jnp.max(q_next, axis=-1)
+                    target = b_rew + gamma * (1.0 - b_done) * jnp.max(q_next, axis=-1)
                     return jnp.mean((q_selected - target) ** 2)
 
                 loss, grads = jax.value_and_grad(dqn_loss)(q_params)
                 q_params = sgd_update(q_params, grads, lr)
+
+            if bool(done):
+                break
 
         # target network update
         if (ep + 1) % target_update == 0:

@@ -2,7 +2,7 @@
 
 The copied evaluation summary compares fixed learned policies against a decision-time planner in three environment modes.
 
-Summary from the original public-safe eval text:
+Historical summary from the original public-safe eval text:
 
 | Mode | PPO | DQN | TreeQuest-style AB-MCTS |
 |---|---:|---:|---:|
@@ -10,7 +10,13 @@ Summary from the original public-safe eval text:
 | Whirlpool | 498.8 +/- 91.7 | 116.9 +/- 26.1 | 719.9 +/- 125.8 |
 | Current | -4.6 +/- 5.1 | 6.3 +/- 9.0 | 589.4 +/- 31.8 |
 
-The full table corresponds to:
+Those values were produced with global sensing and a planner that directly
+uses the simulator and environment state, so they are retained only as
+historical output and are not evidence of a fair planner-versus-RL comparison.
+Before publishing a replacement, define a common sensing protocol, retrain the
+policies if that protocol changes, and report compute and model access.
+
+The regeneration command is:
 
 ```bash
 uv run --extra eval python scripts/eval_treequest.py \
@@ -31,11 +37,15 @@ Interpretation:
 - PPO uses the saved VecNormalize observation statistics.
 - DQN uses the same 16-action discretization table used during training.
 - The planner spends compute at decision time over short action sequences.
+- Planner proposals and surrogate rollouts use a known environment model;
+  PPO and DQN are model-free checkpoint policies.
 - Scores are cumulative per-fish environment reward over the shared competitive rollout.
 
 Caveats:
 
 - This is not equal-compute RL benchmarking.
+- This is not equal-model-access benchmarking and should not be described as a
+  head-to-head algorithm ranking.
 - This is not a trained multi-agent PPO baseline.
 - The planner includes heuristic proposal structure; do not describe it as pure random search.
 - The result is best framed as robustness under perturbation: a fixed policy trained in calm water degrades under current/whirlpool perturbations, while decision-time search adapts.

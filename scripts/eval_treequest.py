@@ -66,6 +66,8 @@ def _condition_config(condition: str, steps: int) -> EnvConfig:
         world_size=30.0,
         fish_max_speed=2.0,
         fish_max_accel=4.0,
+        # The shipped PPO/DQN checkpoints were trained with this global-sensing
+        # configuration. Changing it requires retraining, not just re-evaluation.
         sense_radius=50.0,
         k_neighbors=2,
         food_eat_radius=2.5,

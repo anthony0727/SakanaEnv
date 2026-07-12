@@ -10,7 +10,7 @@ Level 1 — Single-fish inference-time planner (transpose of the paper):
     each scored by a cheap rollout of the fish's internal world model.
     GEN = generate a fresh noise perturbation of the best existing candidate.
 
-Level 2 — Swarm-level neighbor imitation (the novel contribution):
+Planned Level 2 — Swarm-level neighbor imitation (not implemented yet):
     Each fish observes the recent reward trajectories of its K nearest
     neighbors. It runs AB-MCTS-M where the "groups" are the neighbors
     themselves. `α_j` represents the expected value of imitating neighbor j.
@@ -18,7 +18,9 @@ Level 2 — Swarm-level neighbor imitation (the novel contribution):
     prior for all others. The posterior argmax at any moment is the
     "emergent leader" — a neighbor whose behavior is currently the best
     template. Context-sensitive because the posterior updates as the
-    environment state changes.
+    environment state changes. The public function remains a scaffold that
+    raises ``NotImplementedError``; no current result should be attributed to
+    this proposed mechanism.
 
 Why this is interesting:
     The AB-MCTS paper (§7 Limitations) explicitly excludes embodied and
@@ -147,8 +149,15 @@ def plan_single_fish(
     """
     self_pos = np.asarray(state.fish_pos[fish_idx])
     self_vel = np.asarray(state.fish_vel[fish_idx])
-    food_pos = np.asarray(state.food_pos[np.asarray(state.food_active)])
+    food_delta = np.asarray(state.food_pos) - self_pos[None, :]
+    visible_food = np.asarray(state.food_active) & (
+        np.sum(food_delta * food_delta, axis=-1) < cfg.sense_radius ** 2
+    )
+    food_pos = np.asarray(state.food_pos)[visible_food]
     pred_pos = np.asarray(state.pred_pos)
+    if len(pred_pos):
+        pred_delta = pred_pos - self_pos[None, :]
+        pred_pos = pred_pos[np.sum(pred_delta * pred_delta, axis=-1) < cfg.sense_radius ** 2]
 
     def _score_action(action: np.ndarray) -> float:
         return _approximate_forward(
@@ -190,17 +199,11 @@ def plan_single_fish(
         algo = tq.StandardMCTS()
 
     tree = algo.init_tree()
-    # Seed with 4 structured initial actions so the root isn't empty
-    for theta in np.linspace(0, 2 * np.pi, 4, endpoint=False):
-        action = _seed_action(theta + rng.uniform(-0.2, 0.2))
-        score = _score_action(action)
-        # Manually inject? treequest expects to own expansion. Simpler: let
-        # the first `n_iterations` steps do the expansion naturally via GEN.
-        # Fall through — no manual seeding needed.
-        break
+    def generate(parent_state):
+        return gen_root(parent_state) if parent_state is None else gen_refine(parent_state)
 
     for _ in range(plan_cfg.n_iterations):
-        tree = algo.step(tree, {"generate": gen_root})
+        tree = algo.step(tree, {"generate": generate})
 
     best_action, best_score = tq.top_k(tree, algo, k=1)[0]
     return np.asarray(best_action, dtype=np.float32)
@@ -226,7 +229,7 @@ def plan_swarm(
 
 
 # =============================================================================
-# Level 2 — swarm-level neighbor imitation (THE novel contribution)
+# Level 2 — planned swarm-level neighbor imitation
 # =============================================================================
 
 

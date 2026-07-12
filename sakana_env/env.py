@@ -224,7 +224,12 @@ def observe(state: EnvState, cfg: EnvConfig) -> jnp.ndarray:
 
     # mask neighbors outside sense_radius → zero their features
     nbr_sq = jnp.sum(rel_nbr_pos * rel_nbr_pos, axis=-1)  # (N, k)
-    in_range = (nbr_sq < cfg.sense_radius * cfg.sense_radius)[:, :, None]
+    nbr_valid = state.fish_alive[idx] & (
+        idx != jnp.arange(cfg.n_fish)[:, None]
+    )
+    in_range = (
+        nbr_valid & (nbr_sq < cfg.sense_radius * cfg.sense_radius)
+    )[:, :, None]
     rel_nbr_pos = rel_nbr_pos * in_range
     rel_nbr_vel = rel_nbr_vel * in_range
 
@@ -240,9 +245,12 @@ def observe(state: EnvState, cfg: EnvConfig) -> jnp.ndarray:
     _, food_topk_idx = jax.lax.top_k(-food_sq, k_food)  # (N, k_food)
 
     food_topk_pos = state.food_pos[food_topk_idx]  # (N, k_food, 2)
+    food_topk_active = state.food_active[food_topk_idx]
     food_topk_rel = food_topk_pos - state.fish_pos[:, None, :]  # (N, k_food, 2)
     food_topk_sq = jnp.sum(food_topk_rel * food_topk_rel, axis=-1)  # (N, k_food)
-    food_topk_visible = (food_topk_sq < cfg.sense_radius ** 2)[:, :, None]
+    food_topk_visible = (
+        food_topk_active & (food_topk_sq < cfg.sense_radius ** 2)
+    )[:, :, None]
     food_topk_rel = food_topk_rel * food_topk_visible
 
     food_feat = jnp.concatenate(
@@ -461,12 +469,13 @@ def step(
     within = (food_sq < cfg.food_eat_radius ** 2) & fish_alive[:, None] & state.food_active[None, :]
     food_eaten = jnp.any(within, axis=0)  # (M,)
     # which fish eats it — first alive one (lowest idx) to break ties
-    # for reward attribution: count food eaten per fish
     food_active_next = state.food_active & ~food_eaten
 
-    # reward attribution: a fish gets +reward_food for each food in its own within[i,:]
-    # (may double-count if multiple fish in same patch; cheap approximation)
-    fish_food_count = jnp.sum(within & food_eaten[None, :], axis=-1)  # (N,)
+    winner_idx = jnp.argmax(within, axis=0)  # first True for each food
+    winner_mask = jax.nn.one_hot(
+        winner_idx, cfg.n_fish, dtype=jnp.float32
+    ).T * food_eaten[None, :]
+    fish_food_count = jnp.sum(winner_mask, axis=-1)  # (N,)
     food_reward = fish_food_count.astype(jnp.float32) * cfg.reward_food
 
     # -- schooling bonus (small, for tier-0 readability) --
@@ -490,12 +499,13 @@ def step(
     # -- food respawn --
     key, k_resp = jax.random.split(key)
     respawn_mask = jax.random.uniform(k_resp, (cfg.n_food,)) < cfg.food_respawn_prob
-    food_active_next = food_active_next | (respawn_mask & ~food_active_next)
+    newly_respawned = respawn_mask & ~food_active_next
+    food_active_next = food_active_next | newly_respawned
     # move respawned food to fresh positions
     key, k_pos = jax.random.split(key)
     fresh_pos = jax.random.uniform(k_pos, (cfg.n_food, 2), minval=0.0, maxval=cfg.world_size)
     food_pos_next = jnp.where(
-        (respawn_mask & ~state.food_active)[:, None], fresh_pos, state.food_pos
+        newly_respawned[:, None], fresh_pos, state.food_pos
     )
 
     # -- reward history (sliding window, index 0 = most recent) --

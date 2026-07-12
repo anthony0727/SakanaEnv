@@ -1,5 +1,9 @@
-SakanaEnv Competitive Eval — PPO vs DQN vs AB-MCTS
+SakanaEnv Historical Eval — PPO vs DQN vs AB-MCTS
 20 episodes × 10000 steps per mode
+
+LEGACY / NON-COMPARATIVE: this run used global sensing, direct simulator/state
+access for the planner, unequal decision-time compute, and a shared competitive
+rollout. Keep for provenance only; do not interpret it as an algorithm ranking.
 
 =======================================================
 NORMAL: 20 episodes × 10000 steps
@@ -25,5 +29,6 @@ CURRENT: 20 episodes × 10000 steps
   AB-MCTS (zero-shot)           :  589.4 ± 31.8
 =======================================================
 
-Key finding: AB-MCTS (zero-shot, test-time search) wins all 3 modes.
-Current perturbation completely breaks PPO (-4.6) while AB-MCTS adapts (589.4).
+Historical observation: the planner scored higher in this unequal-model-access,
+unequal-compute setup. Define a common protocol and retrain any policy affected
+by a sensing change before making a comparative claim.

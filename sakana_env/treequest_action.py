@@ -75,7 +75,10 @@ def _nearest_food_action(state: EnvState, cfg: EnvConfig, fish_idx: int) -> np.n
         return np.zeros(2, dtype=np.float32)
     deltas = food_pos - fish_pos[None, :]
     sq = np.sum(deltas * deltas, axis=-1)
-    sq = np.where(active, sq, 1e9)
+    visible = active & (sq < cfg.sense_radius ** 2)
+    if not np.any(visible):
+        return np.zeros(2, dtype=np.float32)
+    sq = np.where(visible, sq, 1e9)
     direction = deltas[int(np.argmin(sq))]
     norm = float(np.linalg.norm(direction))
     if norm < 1e-8:
