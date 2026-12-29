@@ -1,4 +1,6 @@
-# SakanaEnv
+# SakanaEnv: Planning Under Dynamics Shift
+
+This project tested whether decision-time planning adapts better than learned policies under changing dynamics. The historical comparison is inconclusive: the planner used the simulator, compute was unequal, and fixed competitive roles and tie priority confounded returns. The environment and checkpoints remain useful for a controlled follow-up. See [Evaluation Notes](docs/evaluation.md).
 
 SakanaEnv is a JAX-native multi-agent swarm environment for testing decentralized coordination, robustness, and decision-time planning in an embodied setting.
 
